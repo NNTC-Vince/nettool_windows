@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.*
 import java.io.File
 import java.net.*
@@ -33,7 +34,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.0"
+private const val APP_VERSION = "1.5.2"
 private const val DEFAULT_RELEASE_API =
     "https://api.github.com/repos/wongvince/nettoo1/releases/latest"
 private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettoo1/releases/latest"
@@ -44,7 +45,8 @@ private const val PUBLIC_KEY_B64 =
 fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
-        title = "NetworkToolkit 网络工程师工具箱 v$APP_VERSION"
+        title = "NetworkToolkit 网络工程师工具箱 v$APP_VERSION",
+        state = rememberWindowState(width = 1760.dp, height = 1000.dp)
     ) {
         MaterialTheme(
             colorScheme = darkColorScheme(
@@ -149,9 +151,7 @@ private fun ToolkitApp() {
         }
 
         Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+            (if (tab == "网络适配器") Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()))
                 .padding(22.dp)
         ) {
             Text(
@@ -190,7 +190,7 @@ private fun ToolkitApp() {
                         }
                     )
 
-                    "网络适配器" -> AdapterPage()
+                    "网络适配器" -> AdapterPage(activated, trialStatus)
 
                     "Ping" -> CommandPage(
                         "目标地址",
@@ -303,7 +303,7 @@ private data class IpProfile(
 )
 
 @Composable
-private fun AdapterPage() {
+private fun AdapterPage(activated: Boolean, trialStatus: TrialStatus?) {
     var adapters by remember { mutableStateOf<List<AdapterItem>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
@@ -319,6 +319,16 @@ private fun AdapterPage() {
     var pendingDeleteIndex by remember { mutableStateOf<Int?>(null) }
 
     val scope = rememberCoroutineScope()
+    var countdownTick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(activated, trialStatus?.remainingMillis) {
+        countdownTick = 0L
+        if (!activated && trialStatus?.active == true) {
+            while (true) {
+                delay(1000)
+                countdownTick += 1000L
+            }
+        }
+    }
 
     fun refreshAdapters() {
         scope.launch {
@@ -370,13 +380,33 @@ private fun AdapterPage() {
         )
     }
 
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // 左侧配置区适当收窄，给方案列表留出更多空间。
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFDCEEFF)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (activated) "试用状态：正式授权" else if (trialStatus?.active == true) "试用状态：试用中" else "试用状态：已结束/不可用",
+                    color = Color(0xFF12395F), style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    if (activated) "授权：已激活 永久" else "试用剩余：${formatTrialRemaining((trialStatus?.remainingMillis ?: 0L) - countdownTick)}",
+                    color = Color(0xFF075CC8), style = MaterialTheme.typography.titleLarge
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         Column(
-            Modifier.weight(0.82f),
+            Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -451,10 +481,31 @@ private fun AdapterPage() {
         }
 
         Column(
-            Modifier.weight(1.18f),
+            Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("保存的配置方案", color = Accent, style = MaterialTheme.typography.titleLarge)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("一键配置方案", color = Accent, style = MaterialTheme.typography.titleLarge)
+                    Text("点击方案卡片即可应用", color = Light, style = MaterialTheme.typography.bodyLarge)
+                }
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val config = getCurrentAdapterConfig(selected)
+                        if (config != null) {
+                            ip = config.ip
+                            mask = config.mask
+                            gateway = config.gateway
+                            dns = config.dns
+                            notice = "已载入当前配置。"
+                        } else notice = "无法读取当前网卡配置，请先选择网卡。"
+                    }
+                }, enabled = selected.isNotBlank()) { Text("载入当前配置") }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -467,7 +518,7 @@ private fun AdapterPage() {
                             val profile = IpProfile(profileName.trim(), ip.trim(), mask.trim(), gateway.trim(), dns.trim())
                             profiles = profiles + profile
                             ProfileStore.save(profiles)
-                            notice = "配置方案已保存（不绑定网络适配器）：${profile.name}"
+                            notice = "配置方案已保存"
                             profileName = ""
                         } else notice = "请填写方案名称、有效 IP 和子网掩码。"
                     }
@@ -477,6 +528,10 @@ private fun AdapterPage() {
             if (profiles.isEmpty()) {
                 Text("暂无保存的方案。填写左侧 IPv4 信息后，可在此保存。", color = Light)
             } else {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 profiles.chunked(2).forEachIndexed { rowIndex, pair ->
                     Row(
                         Modifier.fillMaxWidth(),
@@ -486,12 +541,12 @@ private fun AdapterPage() {
                             val index = rowIndex * 2 + columnIndex
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Panel),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).clickable { applyProfile(profile) },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Column(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth(),
@@ -500,7 +555,7 @@ private fun AdapterPage() {
                                         Text(
                                             profile.name,
                                             color = Color.White,
-                                            style = MaterialTheme.typography.titleSmall,
+                                            style = MaterialTheme.typography.titleLarge,
                                             modifier = Modifier.weight(1f),
                                             maxLines = 1
                                         )
@@ -510,52 +565,53 @@ private fun AdapterPage() {
                                             modifier = Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)
                                         ) { Text("×", color = Color(0xFFFF5555), style = MaterialTheme.typography.titleLarge) }
                                     }
-                                    Text("${profile.ip} / ${profile.mask}", color = Light, style = MaterialTheme.typography.bodySmall)
+                                    Text("IP：${profile.ip}", color = Light, style = MaterialTheme.typography.bodyLarge)
+                                    Text("子网掩码：${profile.mask}", color = Light, style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         "网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}",
                                         color = Light,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 2
                                     )
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        TextButton(
-                                            onClick = {
-                                                ip = profile.ip
-                                                mask = profile.mask
-                                                gateway = profile.gateway
-                                                dns = profile.dns
-                                                notice = "已载入方案。选择上方以太网适配器后，可应用此配置。"
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                        ) { Text("载入", style = MaterialTheme.typography.labelMedium) }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(
-                                                checked = appliedProfileName == profile.name,
-                                                onCheckedChange = { checked ->
-                                                    appliedProfileName = if (checked) profile.name else null
-                                                    if (checked) applyProfile(profile)
-                                                },
-                                                modifier = Modifier.size(30.dp)
-                                            )
-                                            Text("应用到当前网卡", color = Light, style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
+                                    Text("点击此卡片即可应用到当前网卡", color = Accent, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                }
             }
             if (notice.isNotBlank()) {
                 Text(notice, color = if (notice.contains("失败") || notice.contains("请填写") || notice.contains("请先")) Color(0xFFFFC56B) else Color(0xFF8BE0B0))
             }
         }
+        }
     }
+}
+
+private data class CurrentAdapterConfig(val ip: String, val mask: String, val gateway: String, val dns: String)
+
+private suspend fun getCurrentAdapterConfig(alias: String): CurrentAdapterConfig? = withContext(Dispatchers.IO) {
+    if (alias.isBlank()) return@withContext null
+    val safe = alias.replace("'", "''")
+    val output = runPowerShell("""
+        $a = Get-NetIPConfiguration -InterfaceAlias '$safe' -ErrorAction SilentlyContinue
+        if ($null -eq $a) { exit 1 }
+        $ip = $a.IPv4Address.IPAddress | Select-Object -First 1
+        $mask = ""
+        if ($ip) {
+            $prefix = $a.IPv4Address.PrefixLength | Select-Object -First 1
+            $bits = ([uint32]::MaxValue -shl (32 - [int]$prefix)) -band [uint32]::MaxValue
+            $mask = (($bits -shr 24) -band 255).ToString() + "." + (($bits -shr 16) -band 255).ToString() + "." + (($bits -shr 8) -band 255).ToString() + "." + ($bits -band 255).ToString()
+        }
+        $gw = $a.IPv4DefaultGateway.NextHop | Select-Object -First 1
+        $dns = $a.DNSServer.ServerAddresses | Select-Object -First 1
+        Write-Output "$ip|$mask|$gw|$dns"
+    """.trimIndent())
+    val parts = output.trim().lineSequence().lastOrNull()?.split('|') ?: return@withContext null
+    if (parts.size < 4 || !validIpv4(parts[0]) || !validMask(parts[1])) null
+    else CurrentAdapterConfig(parts[0], parts[1], parts[2], parts[3])
 }
 
 private suspend fun getAdapterNames(): List<String> =
@@ -1714,10 +1770,12 @@ private data class TrialStatus(
 )
 
 private fun formatTrialRemaining(millis: Long): String {
-    val totalMinutes = (millis.coerceAtLeast(0L) + 59_999L) / 60_000L
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    return "${hours}小时${minutes}分钟"
+    val totalSeconds = millis.coerceAtLeast(0L) / 1000L
+    val days = totalSeconds / 86_400L
+    val hours = (totalSeconds % 86_400L) / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return "${days}天${hours}小时${minutes}分${seconds}秒"
 }
 
 /**

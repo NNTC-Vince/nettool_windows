@@ -1,4 +1,4 @@
-# NetworkToolkit Windows x64 v1.5.0
+# NetworkToolkit Windows x64 v1.5.2
 
 专业中文网络工程师工具箱，目标平台 Windows 10/11 x64，JDK 17，Kotlin + Compose Desktop。
 
@@ -32,7 +32,7 @@
    - `NetworkToolkit-Windows-Setup`：Windows 安装版 EXE。
    - `NetworkToolkit-Windows-Portable`：Windows x64 便携版 ZIP。
    - `NetworkToolkit-SHA256SUMS`：文件 SHA-256 校验值。
-5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.0`），工作流会构建并把安装版、便携版和校验文件上传到 GitHub Releases。
+5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.2`），工作流会构建并把安装版、便携版和校验文件上传到 GitHub Releases。
 
 整个构建过程在 GitHub 的 Windows Runner 中执行。你自己的电脑只需要浏览器，用来上传源码和下载构建产物。
 
@@ -44,7 +44,7 @@
 
 1. 将整个目录上传到 GitHub 仓库根目录。推送到 `main` 会自动触发 Windows x64 构建；也可以打开 Actions 手动运行 `NetworkToolkit Windows x64 Build and Release`。
 2. 构建结果会出现在该次 Actions 运行记录的 Artifacts。
-3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.0`。
+3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.2`。
 4. 推送 `v*` 标签会自动触发 Windows x64 构建，并将 `NetworkToolkit-Setup.exe`、便携版 ZIP 和 `SHA256SUMS.txt` 上传到 GitHub Releases。
 5. 软件「版本更新」页面会查询 `wongvince/nettoo1` 的最新 Release；进入该页面时自动检查，也可手动检查。用户确认后可下载便携版并校验 SHA-256。
 
@@ -145,3 +145,11 @@ gradle packageReleaseExe createDistributable
 ```
 
 首次试用测试请使用备用电脑或全新测试虚拟机。测试关闭重开、重启、断网启动、时间回拨、单份记录缺失、记录损坏、到期和正式许可证激活。不要在唯一生产电脑上删除试用记录做破坏性测试。
+
+
+## v1.5.2 网络适配器界面调整
+- 默认窗口尺寸调整为 1760×1000 dp，适配 1920×1080 屏幕。
+- 网络适配器页左右区域各占一半；左侧 IPv4 表单固定显示，右侧方案列表独立滚动。
+- 方案卡片每行两个，恢复较大字号，点击卡片即可应用到当前网卡。
+- 保留“载入当前配置”按钮；保存成功仅提示“配置方案已保存”。
+- 页面显示试用剩余天/时/分/秒倒计时；正式授权显示“授权：已激活 永久”。
