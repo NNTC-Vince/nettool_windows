@@ -34,7 +34,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.3"
+private const val APP_VERSION = "1.5.4"
 private const val DEFAULT_RELEASE_API =
     "https://api.github.com/repos/wongvince/nettoo1/releases/latest"
 private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettoo1/releases/latest"
@@ -225,7 +225,7 @@ private fun LicensePage(
     var countdownTick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(activated, trialStatus?.remainingMillis) {
         countdownTick = 0L
-        if (!activated && trialStatus?.active == true) {
+        if (activated || trialStatus?.active == true) {
             while (true) {
                 delay(1000)
                 countdownTick += 1000L
@@ -244,15 +244,24 @@ private fun LicensePage(
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activated) {
-                    Text("授权：已激活 永久", color = Color(0xFF167A3D), style = MaterialTheme.typography.headlineSmall)
-                    Text("本软件已完成正式授权。", color = Color(0xFF276443), style = MaterialTheme.typography.bodyLarge)
+                    val expiryMillis = LicenseManager.expiryTimeMillis()
+                    if (expiryMillis == 0L) {
+                        Text("授权：已激活", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineSmall)
+                        Text("永久", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineMedium)
+                        Text("本软件已完成永久授权。", color = Color(0xFF276443), style = MaterialTheme.typography.bodyLarge)
+                    } else {
+                        val remaining = (expiryMillis - System.currentTimeMillis() - countdownTick).coerceAtLeast(0L)
+                        Text("授权：已激活", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineSmall)
+                        Text("授权剩余：${formatAuthorizationRemaining(remaining)}", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineSmall)
+                        Text("本授权为限时授权，到期后需要重新激活。", color = Color(0xFF276443), style = MaterialTheme.typography.bodyLarge)
+                    }
                 } else if (trialStatus?.active == true) {
                     Text("试用状态：试用中", color = Color(0xFF167A3D), style = MaterialTheme.typography.titleLarge)
                     Text(
                         "试用剩余：${formatTrialRemaining((trialStatus.remainingMillis - countdownTick).coerceAtLeast(0L))}",
                         color = Color(0xFF167A3D), style = MaterialTheme.typography.headlineSmall
                     )
-                    Text("试用结束后，网络工具将锁定；输入正式授权码可永久激活。", color = Color(0xFF276443))
+                    Text("试用结束后，网络工具将锁定；输入正式授权码可激活软件。", color = Color(0xFF276443))
                 } else {
                     Text("试用不可用 / 已到期", color = Color(0xFF9B3D32), style = MaterialTheme.typography.titleLarge)
                     Text(trialStatus?.reason?.takeIf { it.isNotBlank() } ?: "请输入正式授权码以激活软件。", color = Color(0xFF7D332B))
@@ -412,7 +421,13 @@ private fun AdapterPage() {
                             }
                         }
                     }
-                    OutlinedButton(onClick = { refreshAdapters() }, enabled = !loading, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    OutlinedButton(
+                        onClick = { refreshAdapters() },
+                        enabled = !loading,
+                        modifier = Modifier.height(44.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
                         Text(if (loading) "刷新中" else "刷新网卡")
                     }
                 }
@@ -452,17 +467,25 @@ private fun AdapterPage() {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text("一键配置方案", color = Accent, style = MaterialTheme.typography.titleLarge)
-                        Text("点击方案卡片即可应用；勾选方框可标记方案", color = Light, style = MaterialTheme.typography.bodyMedium)
+                        Text("点击卡片内容直接应用；勾选左侧方框后可载入方案到左侧", color = Light, style = MaterialTheme.typography.bodyMedium)
                     }
-                    OutlinedButton(onClick = {
-                        scope.launch {
-                            val config = getCurrentAdapterConfig(selected)
-                            if (config != null) {
-                                ip = config.ip; mask = config.mask; gateway = config.gateway; dns = config.dns
-                                notice = "已载入当前配置。"
-                            } else notice = "无法读取当前网卡配置，请先选择网卡。"
-                        }
-                    }, enabled = selected.isNotBlank(), contentPadding = PaddingValues(horizontal = 10.dp)) { Text("载入当前配置") }
+                    OutlinedButton(
+                        onClick = {
+                            val profile = profiles.firstOrNull { it.name == selectedProfileName }
+                            if (profile == null) {
+                                notice = "请先勾选一个方案，再点击载入当前配置。"
+                            } else {
+                                ip = profile.ip
+                                mask = profile.mask
+                                gateway = profile.gateway
+                                dns = profile.dns
+                                notice = "已将「${profile.name}」载入左侧 IPv4 输入框；尚未修改网卡。"
+                            }
+                        },
+                        enabled = selectedProfileName != null,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) { Text("载入当前配置") }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { Field("方案名称", profileName) { profileName = it } }
@@ -510,7 +533,7 @@ private fun AdapterPage() {
                                             Text("IP：${profile.ip}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyLarge)
                                             Text("子网掩码：${profile.mask}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyLarge)
                                             Text("网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                            Text("点击卡片即可应用到当前网卡", color = Color(0xFF1676C5), style = MaterialTheme.typography.bodySmall)
+                                            Text("点击卡片内容即可应用到当前网卡", color = Color(0xFF1676C5), style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
@@ -1715,6 +1738,16 @@ private fun formatTrialRemaining(millis: Long): String {
     return "${days}天${hours}小时${minutes}分${seconds}秒"
 }
 
+private fun formatAuthorizationRemaining(millis: Long): String {
+    val totalSeconds = millis.coerceAtLeast(0L) / 1000L
+    val days = totalSeconds / 86_400L
+    val hours = (totalSeconds % 86_400L) / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (days > 0) "${days}天${hours}小时${minutes}分"
+    else "${hours}小时${minutes}分${seconds}秒"
+}
+
 /**
  * Offline one-time 24-hour trial.
  * Three identical DPAPI LocalMachine-protected copies are required:
@@ -2043,6 +2076,23 @@ private object LicenseManager {
             .chunked(4)
             .take(6)
             .joinToString("-")
+    }
+
+    fun expiryTimeMillis(): Long {
+        return try {
+            val token = file.readText().trim()
+            if (!verify(token)) {
+                0L
+            } else {
+                val payload = String(
+                    Base64.getUrlDecoder().decode(token.substringBefore('.')),
+                    StandardCharsets.UTF_8
+                )
+                payload.split("|").getOrNull(1)?.toLongOrNull() ?: 0L
+            }
+        } catch (_: Exception) {
+            0L
+        }
     }
 
     fun isActivated(): Boolean =
