@@ -34,7 +34,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.2"
+private const val APP_VERSION = "1.5.3"
 private const val DEFAULT_RELEASE_API =
     "https://api.github.com/repos/wongvince/nettoo1/releases/latest"
 private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettoo1/releases/latest"
@@ -46,7 +46,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "NetworkToolkit 网络工程师工具箱 v$APP_VERSION",
-        state = rememberWindowState(width = 1760.dp, height = 1000.dp)
+        state = rememberWindowState(width = 1600.dp, height = 900.dp)
     ) {
         MaterialTheme(
             colorScheme = darkColorScheme(
@@ -139,15 +139,6 @@ private fun ToolkitApp() {
                 "Windows x64 · v$APP_VERSION",
                 color = Color(0xFF9BB5CE)
             )
-            Text(
-                when {
-                    activated -> "授权：已激活"
-                    trialActive -> "试用：${formatTrialRemaining(trialStatus!!.remainingMillis)}"
-                    else -> "试用不可用 · 需要授权"
-                },
-                color = if (activated || trialActive) Color(0xFF7FE0A7)
-                else Color(0xFFFF8A80)
-            )
         }
 
         Column(
@@ -168,18 +159,13 @@ private fun ToolkitApp() {
                     color = Color(0xFFFF8A80)
                 )
             } else {
-                if (trialActive && tab != "软件授权") {
-                    Text(
-                        "免费试用剩余时间：${formatTrialRemaining(trialStatus!!.remainingMillis)}。试用结束后所有功能将锁定。",
-                        color = Color(0xFFFFC56B)
-                    )
-                }
                 when (tab) {
                     "软件授权" -> LicensePage(
                         licenseText,
                         { licenseText = it },
                         message,
-                        trialStatus?.reason.orEmpty(),
+                        trialStatus,
+                        activated,
                         { code ->
                             message = LicenseManager.activate(code)
                             activated = LicenseManager.isActivated()
@@ -190,7 +176,7 @@ private fun ToolkitApp() {
                         }
                     )
 
-                    "网络适配器" -> AdapterPage(activated, trialStatus)
+                    "网络适配器" -> AdapterPage()
 
                     "Ping" -> CommandPage(
                         "目标地址",
@@ -231,15 +217,49 @@ private fun LicensePage(
     code: String,
     onCode: (String) -> Unit,
     message: String,
-    trialReason: String,
+    trialStatus: TrialStatus?,
+    activated: Boolean,
     activate: (String) -> Unit
 ) {
     val device = remember { LicenseManager.deviceId() }
+    var countdownTick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(activated, trialStatus?.remainingMillis) {
+        countdownTick = 0L
+        if (!activated && trialStatus?.active == true) {
+            while (true) {
+                delay(1000)
+                countdownTick += 1000L
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE1F5E8)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (activated) {
+                    Text("授权：已激活 永久", color = Color(0xFF167A3D), style = MaterialTheme.typography.headlineSmall)
+                    Text("本软件已完成正式授权。", color = Color(0xFF276443), style = MaterialTheme.typography.bodyLarge)
+                } else if (trialStatus?.active == true) {
+                    Text("试用状态：试用中", color = Color(0xFF167A3D), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "试用剩余：${formatTrialRemaining((trialStatus.remainingMillis - countdownTick).coerceAtLeast(0L))}",
+                        color = Color(0xFF167A3D), style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text("试用结束后，网络工具将锁定；输入正式授权码可永久激活。", color = Color(0xFF276443))
+                } else {
+                    Text("试用不可用 / 已到期", color = Color(0xFF9B3D32), style = MaterialTheme.typography.titleLarge)
+                    Text(trialStatus?.reason?.takeIf { it.isNotBlank() } ?: "请输入正式授权码以激活软件。", color = Color(0xFF7D332B))
+                }
+            }
+        }
+
         InfoCard(
             "离线设备绑定授权",
             "将以下设备识别码提供给授权签发方。授权方签发与本机设备码绑定的许可证。"
@@ -258,9 +278,7 @@ private fun LicensePage(
                 java.awt.datatransfer.StringSelection(device),
                 null
             )
-        }) {
-            Text("复制设备识别码")
-        }
+        }) { Text("复制设备识别码") }
 
         OutlinedTextField(
             code,
@@ -270,19 +288,9 @@ private fun LicensePage(
             minLines = 3
         )
 
-        Button(onClick = { activate(code) }) {
-            Text("验证并激活")
-        }
-
-        if (trialReason.isNotBlank()) {
-            Text(trialReason, color = Color(0xFFFF8A80))
-        }
+        Button(onClick = { activate(code) }) { Text("验证并激活") }
         Text(message, color = Color(0xFFFFC56B))
-
-        Text(
-            "许可证验证采用 Ed25519 签名。授权私钥只保存在授权签发方。",
-            color = Light
-        )
+        Text("许可证验证采用 Ed25519 签名。授权私钥只保存在授权签发方。", color = Light)
     }
 }
 
@@ -303,32 +311,21 @@ private data class IpProfile(
 )
 
 @Composable
-private fun AdapterPage(activated: Boolean, trialStatus: TrialStatus?) {
+private fun AdapterPage() {
     var adapters by remember { mutableStateOf<List<AdapterItem>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-
     var ip by remember { mutableStateOf("") }
     var mask by remember { mutableStateOf("255.255.255.0") }
     var gateway by remember { mutableStateOf("") }
     var dns by remember { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
     var profiles by remember { mutableStateOf(ProfileStore.load()) }
-    var appliedProfileName by remember { mutableStateOf<String?>(null) }
+    var selectedProfileName by remember { mutableStateOf<String?>(null) }
     var pendingDeleteIndex by remember { mutableStateOf<Int?>(null) }
-
+    var adapterMenuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var countdownTick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(activated, trialStatus?.remainingMillis) {
-        countdownTick = 0L
-        if (!activated && trialStatus?.active == true) {
-            while (true) {
-                delay(1000)
-                countdownTick += 1000L
-            }
-        }
-    }
 
     fun refreshAdapters() {
         scope.launch {
@@ -344,13 +341,13 @@ private fun AdapterPage(activated: Boolean, trialStatus: TrialStatus?) {
     fun applyProfile(profile: IpProfile) {
         if (selected.isBlank()) {
             notice = "请先选择一个以太网适配器，再应用此配置。"
-            appliedProfileName = null
             return
         }
         scope.launch {
             val result = applyStaticIp(selected, profile.ip, profile.mask, profile.gateway, profile.dns)
             notice = if (result.startsWith("配置失败")) result.lineSequence().first()
             else "已向当前网卡 $selected 提交配置，请确认管理员权限提示。"
+            selectedProfileName = profile.name
         }
     }
 
@@ -368,152 +365,108 @@ private fun AdapterPage(activated: Boolean, trialStatus: TrialStatus?) {
                         val removed = profiles[index]
                         profiles = profiles.toMutableList().also { it.removeAt(index) }
                         ProfileStore.save(profiles)
-                        if (appliedProfileName == removed.name) appliedProfileName = null
+                        if (selectedProfileName == removed.name) selectedProfileName = null
                         notice = "已删除配置方案。"
                     }
                     pendingDeleteIndex = null
                 }) { Text("确认删除", color = Color(0xFFFF6B6B)) }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteIndex = null }) { Text("取消") }
-            }
+            dismissButton = { TextButton(onClick = { pendingDeleteIndex = null }) { Text("取消") } }
         )
     }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+        Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFDCEEFF)),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF173B5E)),
+            shape = RoundedCornerShape(14.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    if (activated) "试用状态：正式授权" else if (trialStatus?.active == true) "试用状态：试用中" else "试用状态：已结束/不可用",
-                    color = Color(0xFF12395F), style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    if (activated) "授权：已激活 永久" else "试用剩余：${formatTrialRemaining((trialStatus?.remainingMillis ?: 0L) - countdownTick)}",
-                    color = Color(0xFF075CC8), style = MaterialTheme.typography.titleLarge
-                )
-            }
-        }
-        Row(
-            Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-        Column(
-            Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("选择网络适配器", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    Text("点击网卡卡片进行选择", color = Light)
-                }
-                OutlinedButton(onClick = { refreshAdapters() }, enabled = !loading) {
-                    Text(if (loading) "刷新中…" else "刷新网卡")
-                }
-            }
-
-            var adapterMenuExpanded by remember { mutableStateOf(false) }
-            if (adapters.isEmpty()) {
-                InfoCard("未发现以太网适配器", "仅显示名称以“以太网”或“Ethernet”开头的网卡。请检查网卡是否已启用，然后点击刷新网卡。")
-            } else {
-                Box(Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { adapterMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                Text("网络适配器配置", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text("网卡选择", color = Light, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { adapterMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(selected.ifBlank { "请选择以太网适配器" })
-                            Text("▼")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(selected.ifBlank { "请选择以太网适配器" }, maxLines = 1)
+                                Text("▾")
+                            }
                         }
-                    }
-                    DropdownMenu(
-                        expanded = adapterMenuExpanded,
-                        onDismissRequest = { adapterMenuExpanded = false },
-                        modifier = Modifier.fillMaxWidth(0.95f)
-                    ) {
-                        adapters.forEach { adapter ->
-                            DropdownMenuItem(
-                                text = { Text(adapter.name) },
-                                onClick = {
+                        DropdownMenu(expanded = adapterMenuExpanded, onDismissRequest = { adapterMenuExpanded = false }) {
+                            adapters.forEach { adapter ->
+                                DropdownMenuItem(text = { Text(adapter.name) }, onClick = {
                                     selected = adapter.name
-                                    appliedProfileName = null
                                     adapterMenuExpanded = false
                                     notice = "已选择：${adapter.name}"
-                                }
-                            )
+                                })
+                            }
                         }
                     }
-                }
-            }
-
-            Divider(color = Accent)
-            Text("静态 IPv4 配置", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            Text("当前网卡：${selected.ifBlank { "尚未选择" }}", color = Accent)
-            Field("IPv4 地址", ip) { ip = it }
-            Field("子网掩码", mask) { mask = it }
-            Field("默认网关（可留空）", gateway) { gateway = it }
-            Field("首选 DNS（可留空）", dns) { dns = it }
-
-            Button(
-                enabled = selected.isNotBlank(),
-                onClick = {
-                    scope.launch {
-                        val result = applyStaticIp(selected, ip, mask, gateway, dns)
-                        notice = if (result.startsWith("配置失败")) result.lineSequence().first()
-                        else "配置请求已提交。请确认 Windows 管理员权限提示，并刷新网卡验证。"
+                    OutlinedButton(onClick = { refreshAdapters() }, enabled = !loading, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                        Text(if (loading) "刷新中" else "刷新网卡")
                     }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("应用静态 IP（需要管理员权限）") }
-
-            Text("提示：修改 IP 前请确认配置正确。错误的 IP 或网关可能导致网络中断。", color = Color(0xFFFFC56B))
+                }
+                Divider(color = Accent)
+                Text("静态 IPv4 配置", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text("当前网卡：${selected.ifBlank { "尚未选择" }}", color = Accent)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { Field("IPv4 地址", ip) { ip = it } }
+                    Box(Modifier.weight(1f)) { Field("子网掩码", mask) { mask = it } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { Field("默认网关（可留空）", gateway) { gateway = it } }
+                    Box(Modifier.weight(1f)) { Field("首选 DNS（可留空）", dns) { dns = it } }
+                }
+                Button(
+                    enabled = selected.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            val result = applyStaticIp(selected, ip, mask, gateway, dns)
+                            notice = if (result.startsWith("配置失败")) result.lineSequence().first()
+                            else "配置请求已提交。请确认 Windows 管理员权限提示，并刷新网卡验证。"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) { Text("应用静态 IP（需要管理员权限）") }
+                Text("提示：修改 IP 前请确认配置正确。错误的 IP 或网关可能导致网络中断。", color = Color(0xFFFFC56B), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.weight(1f))
+            }
         }
 
-        Column(
-            Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Card(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF173B5E)),
+            shape = RoundedCornerShape(14.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("一键配置方案", color = Accent, style = MaterialTheme.typography.titleLarge)
-                    Text("点击方案卡片即可应用", color = Light, style = MaterialTheme.typography.bodyLarge)
-                }
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        val config = getCurrentAdapterConfig(selected)
-                        if (config != null) {
-                            ip = config.ip
-                            mask = config.mask
-                            gateway = config.gateway
-                            dns = config.dns
-                            notice = "已载入当前配置。"
-                        } else notice = "无法读取当前网卡配置，请先选择网卡。"
+            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("一键配置方案", color = Accent, style = MaterialTheme.typography.titleLarge)
+                        Text("点击方案卡片即可应用；勾选方框可标记方案", color = Light, style = MaterialTheme.typography.bodyMedium)
                     }
-                }, enabled = selected.isNotBlank()) { Text("载入当前配置") }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f)) { Field("方案名称", profileName) { profileName = it } }
-                Button(
-                    onClick = {
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            val config = getCurrentAdapterConfig(selected)
+                            if (config != null) {
+                                ip = config.ip; mask = config.mask; gateway = config.gateway; dns = config.dns
+                                notice = "已载入当前配置。"
+                            } else notice = "无法读取当前网卡配置，请先选择网卡。"
+                        }
+                    }, enabled = selected.isNotBlank(), contentPadding = PaddingValues(horizontal = 10.dp)) { Text("载入当前配置") }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { Field("方案名称", profileName) { profileName = it } }
+                    Button(onClick = {
                         if (profileName.isNotBlank() && validIpv4(ip) && validMask(mask)) {
                             val profile = IpProfile(profileName.trim(), ip.trim(), mask.trim(), gateway.trim(), dns.trim())
                             profiles = profiles + profile
@@ -521,71 +474,55 @@ private fun AdapterPage(activated: Boolean, trialStatus: TrialStatus?) {
                             notice = "配置方案已保存"
                             profileName = ""
                         } else notice = "请填写方案名称、有效 IP 和子网掩码。"
+                    }) { Text("保存方案") }
+                }
+                if (profiles.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("暂无保存的方案。填写左侧 IPv4 信息后，可在此保存。", color = Light)
                     }
-                ) { Text("保存") }
-            }
-
-            if (profiles.isEmpty()) {
-                Text("暂无保存的方案。填写左侧 IPv4 信息后，可在此保存。", color = Light)
-            } else {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                profiles.chunked(2).forEachIndexed { rowIndex, pair ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                } else {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        pair.forEachIndexed { columnIndex, profile ->
-                            val index = rowIndex * 2 + columnIndex
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Panel),
-                                modifier = Modifier.weight(1f).clickable { applyProfile(profile) },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Column(
-                                    Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                        profiles.chunked(2).forEachIndexed { rowIndex, pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                pair.forEachIndexed { columnIndex, profile ->
+                                    val index = rowIndex * 2 + columnIndex
+                                    Card(
+                                        modifier = Modifier.weight(1f).clickable { applyProfile(profile) },
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FC)),
+                                        shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text(
-                                            profile.name,
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 1
-                                        )
-                                        TextButton(
-                                            onClick = { pendingDeleteIndex = index },
-                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
-                                            modifier = Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)
-                                        ) { Text("×", color = Color(0xFFFF5555), style = MaterialTheme.typography.titleLarge) }
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Checkbox(
+                                                    checked = selectedProfileName == profile.name,
+                                                    onCheckedChange = { checked -> selectedProfileName = if (checked) profile.name else null },
+                                                    modifier = Modifier.size(34.dp),
+                                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFF168B55), uncheckedColor = Color(0xFF52718E))
+                                                )
+                                                Text(profile.name, color = Color(0xFF12395F), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+                                                TextButton(onClick = { pendingDeleteIndex = index }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp), modifier = Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)) {
+                                                    Text("×", color = Color(0xFFE34D4D), style = MaterialTheme.typography.titleLarge)
+                                                }
+                                            }
+                                            Text("IP：${profile.ip}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyLarge)
+                                            Text("子网掩码：${profile.mask}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyLarge)
+                                            Text("网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                            Text("点击卡片即可应用到当前网卡", color = Color(0xFF1676C5), style = MaterialTheme.typography.bodySmall)
+                                        }
                                     }
-                                    Text("IP：${profile.ip}", color = Light, style = MaterialTheme.typography.bodyLarge)
-                                    Text("子网掩码：${profile.mask}", color = Light, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        "网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}",
-                                        color = Light,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 2
-                                    )
-                                    Text("点击此卡片即可应用到当前网卡", color = Accent, style = MaterialTheme.typography.bodyMedium)
                                 }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                if (notice.isNotBlank()) {
+                    Text(notice, color = if (notice.contains("失败") || notice.contains("请填写") || notice.contains("请先")) Color(0xFFFFC56B) else Color(0xFF8BE0B0), maxLines = 2)
                 }
             }
-            if (notice.isNotBlank()) {
-                Text(notice, color = if (notice.contains("失败") || notice.contains("请填写") || notice.contains("请先")) Color(0xFFFFC56B) else Color(0xFF8BE0B0))
-            }
-        }
         }
     }
 }
