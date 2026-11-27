@@ -36,12 +36,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # Compile first so Kotlin errors stop the job before packaging steps run.
+          gradle compileKotlin
+          if ($LASTEXITCODE -ne 0) { throw 'Kotlin source compilation failed. See the compileKotlin errors above.' }
+
           gradle packageReleaseExe createDistributable
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed. See the Gradle errors above.' }
 
           $outputDir = Join-Path $PWD 'artifacts'
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
           $installerDir = Join-Path $PWD 'build/compose/binaries/main-release/exe'
+          if (-not (Test-Path $installerDir)) { throw "Installer output directory was not created: $installerDir. Check the Gradle packaging log above." }
           $installer = Get-ChildItem -Path $installerDir -Filter '*.exe' -File |
             Where-Object { $_.Name -notlike '*uninstall*' } |
             Select-Object -First 1
