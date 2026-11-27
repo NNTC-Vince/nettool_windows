@@ -2,9 +2,7 @@ name: NetworkToolkit Windows x64 Build and Release
 
 on:
   # Automatically build Windows x64 whenever source is pushed to main.
-  push:
-    branches:
-      - main
+ 
     tags:
       - 'v*'
   # Also allow a manual build from Actions without using a local computer.
