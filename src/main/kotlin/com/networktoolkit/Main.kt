@@ -315,6 +315,8 @@ private fun AdapterPage() {
     var dns by remember { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
     var profiles by remember { mutableStateOf(ProfileStore.load()) }
+    var appliedProfileName by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteIndex by remember { mutableStateOf<Int?>(null) }
 
     val scope = rememberCoroutineScope()
 
@@ -329,15 +331,53 @@ private fun AdapterPage() {
         }
     }
 
+    fun applyProfile(profile: IpProfile) {
+        if (selected.isBlank()) {
+            notice = "请先选择一个以太网适配器，再应用此配置。"
+            appliedProfileName = null
+            return
+        }
+        scope.launch {
+            val result = applyStaticIp(selected, profile.ip, profile.mask, profile.gateway, profile.dns)
+            notice = if (result.startsWith("配置失败")) result.lineSequence().first()
+            else "已向当前网卡 $selected 提交配置，请确认管理员权限提示。"
+        }
+    }
+
     LaunchedEffect(Unit) { refreshAdapters() }
+
+    if (pendingDeleteIndex != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteIndex = null },
+            title = { Text("确认删除吗？") },
+            text = { Text("删除后将无法通过此列表恢复该配置方案。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val index = pendingDeleteIndex
+                    if (index != null && index in profiles.indices) {
+                        val removed = profiles[index]
+                        profiles = profiles.toMutableList().also { it.removeAt(index) }
+                        ProfileStore.save(profiles)
+                        if (appliedProfileName == removed.name) appliedProfileName = null
+                        notice = "已删除配置方案。"
+                    }
+                    pendingDeleteIndex = null
+                }) { Text("确认删除", color = Color(0xFFFF6B6B)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteIndex = null }) { Text("取消") }
+            }
+        )
+    }
 
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 左侧配置区适当收窄，给方案列表留出更多空间。
         Column(
-            Modifier.weight(1.15f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.weight(0.82f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -377,6 +417,7 @@ private fun AdapterPage() {
                                 text = { Text(adapter.name) },
                                 onClick = {
                                     selected = adapter.name
+                                    appliedProfileName = null
                                     adapterMenuExpanded = false
                                     notice = "已选择：${adapter.name}"
                                 }
@@ -410,62 +451,103 @@ private fun AdapterPage() {
         }
 
         Column(
-            Modifier.weight(0.85f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.weight(1.18f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("保存的配置方案", color = Accent, style = MaterialTheme.typography.titleLarge)
-            Field("方案名称", profileName) { profileName = it }
-            Button(
-                onClick = {
-                    if (profileName.isNotBlank() && validIpv4(ip) && validMask(mask)) {
-                        val profile = IpProfile(profileName.trim(), ip.trim(), mask.trim(), gateway.trim(), dns.trim())
-                        profiles = profiles + profile
-                        ProfileStore.save(profiles)
-                        notice = "配置方案已保存（不绑定网络适配器）：${profile.name}"
-                        profileName = ""
-                    } else notice = "请填写方案名称、有效 IP 和子网掩码。"
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("保存当前配置") }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) { Field("方案名称", profileName) { profileName = it } }
+                Button(
+                    onClick = {
+                        if (profileName.isNotBlank() && validIpv4(ip) && validMask(mask)) {
+                            val profile = IpProfile(profileName.trim(), ip.trim(), mask.trim(), gateway.trim(), dns.trim())
+                            profiles = profiles + profile
+                            ProfileStore.save(profiles)
+                            notice = "配置方案已保存（不绑定网络适配器）：${profile.name}"
+                            profileName = ""
+                        } else notice = "请填写方案名称、有效 IP 和子网掩码。"
+                    }
+                ) { Text("保存") }
+            }
 
-            profiles.forEachIndexed { index, profile ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(profile.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        Text("${profile.ip} / ${profile.mask}\n网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = Light)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                ip = profile.ip
-                                mask = profile.mask
-                                gateway = profile.gateway
-                                dns = profile.dns
-                                notice = "已载入方案。选择上方以太网适配器后，可应用此配置。"
-                            }) { Text("载入方案") }
-                            Button(onClick = {
-                                ip = profile.ip
-                                mask = profile.mask
-                                gateway = profile.gateway
-                                dns = profile.dns
-                                if (selected.isBlank()) {
-                                    notice = "方案已载入，请先选择一个以太网适配器，再点击应用静态 IP。"
-                                } else {
-                                    scope.launch {
-                                        val result = applyStaticIp(selected, profile.ip, profile.mask, profile.gateway, profile.dns)
-                                        notice = if (result.startsWith("配置失败")) result.lineSequence().first()
-                                        else "已向当前网卡 $selected 提交配置，请确认管理员权限提示。"
+            if (profiles.isEmpty()) {
+                Text("暂无保存的方案。填写左侧 IPv4 信息后，可在此保存。", color = Light)
+            } else {
+                profiles.chunked(2).forEachIndexed { rowIndex, pair ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEachIndexed { columnIndex, profile ->
+                            val index = rowIndex * 2 + columnIndex
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Column(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            profile.name,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1
+                                        )
+                                        TextButton(
+                                            onClick = { pendingDeleteIndex = index },
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                                            modifier = Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)
+                                        ) { Text("×", color = Color(0xFFFF5555), style = MaterialTheme.typography.titleLarge) }
+                                    }
+                                    Text("${profile.ip} / ${profile.mask}", color = Light, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}",
+                                        color = Light,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1
+                                    )
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                ip = profile.ip
+                                                mask = profile.mask
+                                                gateway = profile.gateway
+                                                dns = profile.dns
+                                                notice = "已载入方案。选择上方以太网适配器后，可应用此配置。"
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                        ) { Text("载入", style = MaterialTheme.typography.labelMedium) }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(
+                                                checked = appliedProfileName == profile.name,
+                                                onCheckedChange = { checked ->
+                                                    appliedProfileName = if (checked) profile.name else null
+                                                    if (checked) applyProfile(profile)
+                                                },
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                            Text("应用到当前网卡", color = Light, style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
-                            }) { Text("应用到当前网卡") }
-                            OutlinedButton(onClick = {
-                                profiles = profiles.toMutableList().also { it.removeAt(index) }
-                                ProfileStore.save(profiles)
-                                notice = "已删除配置方案。"
-                            }) { Text("删除") }
+                            }
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
