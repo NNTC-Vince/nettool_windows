@@ -596,18 +596,18 @@ private suspend fun getCurrentAdapterConfig(alias: String): CurrentAdapterConfig
     if (alias.isBlank()) return@withContext null
     val safe = alias.replace("'", "''")
     val output = runPowerShell("""
-        $a = Get-NetIPConfiguration -InterfaceAlias '$safe' -ErrorAction SilentlyContinue
-        if ($null -eq $a) { exit 1 }
-        $ip = $a.IPv4Address.IPAddress | Select-Object -First 1
-        $mask = ""
-        if ($ip) {
-            $prefix = $a.IPv4Address.PrefixLength | Select-Object -First 1
-            $bits = ([uint32]::MaxValue -shl (32 - [int]$prefix)) -band [uint32]::MaxValue
-            $mask = (($bits -shr 24) -band 255).ToString() + "." + (($bits -shr 16) -band 255).ToString() + "." + (($bits -shr 8) -band 255).ToString() + "." + ($bits -band 255).ToString()
+        ${'$'}a = Get-NetIPConfiguration -InterfaceAlias '$safe' -ErrorAction SilentlyContinue
+        if (${'$'}null -eq ${'$'}a) { exit 1 }
+        ${'$'}ip = ${'$'}a.IPv4Address.IPAddress | Select-Object -First 1
+        ${'$'}mask = ""
+        if (${'$'}ip) {
+            ${'$'}prefix = ${'$'}a.IPv4Address.PrefixLength | Select-Object -First 1
+            ${'$'}bits = ([uint32]::MaxValue -shl (32 - [int]${'$'}prefix)) -band [uint32]::MaxValue
+            ${'$'}mask = ((${'$'}bits -shr 24) -band 255).ToString() + "." + ((${'$'}bits -shr 16) -band 255).ToString() + "." + ((${'$'}bits -shr 8) -band 255).ToString() + "." + (${'$'}bits -band 255).ToString()
         }
-        $gw = $a.IPv4DefaultGateway.NextHop | Select-Object -First 1
-        $dns = $a.DNSServer.ServerAddresses | Select-Object -First 1
-        Write-Output "$ip|$mask|$gw|$dns"
+        ${'$'}gw = ${'$'}a.IPv4DefaultGateway.NextHop | Select-Object -First 1
+        ${'$'}dns = ${'$'}a.DNSServer.ServerAddresses | Select-Object -First 1
+        Write-Output "${'$'}ip|${'$'}mask|${'$'}gw|${'$'}dns"
     """.trimIndent())
     val parts = output.trim().lineSequence().lastOrNull()?.split('|') ?: return@withContext null
     if (parts.size < 4 || !validIpv4(parts[0]) || !validMask(parts[1])) null
