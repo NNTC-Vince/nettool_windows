@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '要上传到 Releases 的版本标签，例如 v1.5.5（不存在时自动创建）'
+        description: '要上传到 Releases 的版本标签，例如 v1.5.6（不存在时自动创建）'
         required: true
         type: string
 
