@@ -1,14 +1,17 @@
 name: NetworkToolkit Windows x64 Build and Release
 
 on:
-  # Automatically build Windows x64 whenever source is pushed to main.
   push:
     branches:
       - main
     tags:
       - 'v*'
-  # Also allow a manual build from Actions without using a local computer.
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '要上传到 Releases 的版本标签，例如 v1.5.5（不存在时自动创建）'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -36,7 +39,6 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # Compile first so Kotlin errors stop the job before packaging steps run.
           gradle compileKotlin
           if ($LASTEXITCODE -ne 0) { throw 'Kotlin source compilation failed. See the compileKotlin errors above.' }
 
@@ -47,7 +49,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 
           $installerDir = Join-Path $PWD 'build/compose/binaries/main-release/exe'
-          if (-not (Test-Path $installerDir)) { throw "Installer output directory was not created: $installerDir. Check the Gradle packaging log above." }
+          if (-not (Test-Path $installerDir)) { throw "Installer output directory was not created: $installerDir" }
           $installer = Get-ChildItem -Path $installerDir -Filter '*.exe' -File |
             Where-Object { $_.Name -notlike '*uninstall*' } |
             Select-Object -First 1
@@ -67,13 +69,6 @@ jobs:
           $portableZip = Join-Path $outputDir 'NetworkToolkit-Windows-x64-Portable.zip'
           Compress-Archive -Path (Join-Path $appImage '*') -DestinationPath $portableZip -CompressionLevel Optimal -Force
 
-          $installerHash = (Get-FileHash (Join-Path $outputDir 'NetworkToolkit-Setup.exe') -Algorithm SHA256).Hash.ToLower()
-          $portableHash = (Get-FileHash $portableZip -Algorithm SHA256).Hash.ToLower()
-          @(
-            "$installerHash  NetworkToolkit-Setup.exe"
-            "$portableHash  NetworkToolkit-Windows-x64-Portable.zip"
-          ) | Set-Content -Path (Join-Path $outputDir 'SHA256SUMS.txt') -Encoding ascii
-
           Write-Host "Installer: $($outputDir)\NetworkToolkit-Setup.exe"
           Write-Host "Portable:  $portableZip"
 
@@ -83,6 +78,7 @@ jobs:
           name: NetworkToolkit-Windows-Setup
           path: artifacts/NetworkToolkit-Setup.exe
           if-no-files-found: error
+          retention-days: 14
 
       - name: Upload Windows portable artifact
         uses: actions/upload-artifact@v4
@@ -90,21 +86,20 @@ jobs:
           name: NetworkToolkit-Windows-Portable
           path: artifacts/NetworkToolkit-Windows-x64-Portable.zip
           if-no-files-found: error
+          retention-days: 14
 
-      - name: Upload checksums artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: NetworkToolkit-SHA256SUMS
-          path: artifacts/SHA256SUMS.txt
-          if-no-files-found: error
-
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish Windows files to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          name: NetworkToolkit ${{ github.ref_name }}
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: NetworkToolkit ${{ inputs.release_tag || github.ref_name }}
           generate_release_notes: true
           files: |
             artifacts/NetworkToolkit-Setup.exe
             artifacts/NetworkToolkit-Windows-x64-Portable.zip
-            artifacts/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
