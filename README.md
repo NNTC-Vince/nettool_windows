@@ -1,4 +1,4 @@
-# NetworkToolkit Windows x64 v1.5.5
+# NetworkToolkit Windows x64 v1.5.6
 
 专业中文网络工程师工具箱，目标平台 Windows 10/11 x64，JDK 17，Kotlin + Compose Desktop。
 
@@ -32,7 +32,7 @@
    - `NetworkToolkit-Windows-Setup`：Windows 安装版 EXE。
    - `NetworkToolkit-Windows-Portable`：Windows x64 便携版 ZIP。
    - 不生成 SHA256SUMS 文件。
-5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.5`），工作流会构建并把安装版、便携版上传到 GitHub Releases。
+5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.6`），工作流会构建并把安装版、便携版上传到 GitHub Releases。
 
 整个构建过程在 GitHub 的 Windows Runner 中执行。你自己的电脑只需要浏览器，用来上传源码和下载构建产物。
 
@@ -44,7 +44,7 @@
 
 1. 将整个目录上传到 GitHub 仓库根目录。推送到 `main` 会自动触发 Windows x64 构建；也可以打开 Actions 手动运行 `NetworkToolkit Windows x64 Build and Release`。
 2. 构建结果会出现在该次 Actions 运行记录的 Artifacts。
-3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.5`。
+3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.6`。
 4. 推送 `v*` 标签会自动触发 Windows x64 构建，并将 `NetworkToolkit-Setup.exe` 和便携版 ZIP 上传到 GitHub Releases；手动运行时在 Run workflow 中填写目标 Release 标签。
 5. 软件「版本更新」页面会查询 `wongvince/nettool_win1127` 的最新 Release；进入该页面时自动检查，也可手动检查。用户确认后可直接下载便携版 ZIP。
 
@@ -155,10 +155,16 @@ gradle packageReleaseExe createDistributable
 - 页面显示试用剩余天/时/分/秒倒计时；正式授权显示“授权：已激活 永久”。
 
 
-## v1.5.5 深蓝科技风网卡与配置方案 UI
+## v1.5.6 深蓝科技风网卡与配置方案 UI
 
 - 网络适配器页面左右各占一半，左侧 IPv4 配置固定显示，右侧方案列表独立滚动。
 - 方案卡片每行两个，卡片名称前提供方形勾选框；点击卡片内容应用方案。
 - 保留“载入当前配置”，并缩小网卡选择控件。
 - 试用倒计时和正式授权状态移至“软件授权”页面展示。
 - 本版本仅调整界面展示与布局，不修改 DPAPI 试用记录机制或 Ed25519 授权验证逻辑。
+
+
+## v1.5.6 网卡下拉菜单修正
+- 网卡下拉菜单宽度与网卡选择框完全一致，左右边缘对齐。
+- 下拉菜单使用深蓝背景和蓝色细边框，单项最小高度 44dp。
+- 网卡较多时菜单最高 240dp，并可在菜单内滚动。

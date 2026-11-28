@@ -37,7 +37,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.5"
+private const val APP_VERSION = "1.5.6"
 private const val DEFAULT_RELEASE_API =
     "https://api.github.com/repos/wongvince/nettool_win1127/releases/latest"
 private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettool_win1127/releases/latest"
@@ -403,7 +403,8 @@ private fun AdapterPage() {
                 Text("网络适配器配置", color = Color.White, style = MaterialTheme.typography.titleLarge)
                 Text("网卡选择", color = Light, style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) {
+                    BoxWithConstraints(Modifier.weight(1f)) {
+                        val selectorWidth = maxWidth
                         OutlinedButton(
                             onClick = { adapterMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -420,13 +421,25 @@ private fun AdapterPage() {
                                 Text("▾")
                             }
                         }
-                        DropdownMenu(expanded = adapterMenuExpanded, onDismissRequest = { adapterMenuExpanded = false }) {
+                        DropdownMenu(
+                            expanded = adapterMenuExpanded,
+                            onDismissRequest = { adapterMenuExpanded = false },
+                            modifier = Modifier
+                                .width(selectorWidth)
+                                .heightIn(max = 240.dp)
+                                .background(Color(0xFF102A45), RoundedCornerShape(8.dp))
+                                .border(1.dp, Color(0xFF527DA5), RoundedCornerShape(8.dp))
+                        ) {
                             adapters.forEach { adapter ->
-                                DropdownMenuItem(text = { Text(adapter.name) }, onClick = {
-                                    selected = adapter.name
-                                    adapterMenuExpanded = false
-                                    notice = "已选择：${adapter.name}"
-                                })
+                                DropdownMenuItem(
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                    text = { Text(adapter.name, color = Light, maxLines = 1) },
+                                    onClick = {
+                                        selected = adapter.name
+                                        adapterMenuExpanded = false
+                                        notice = "已选择：${adapter.name}"
+                                    }
+                                )
                             }
                         }
                     }

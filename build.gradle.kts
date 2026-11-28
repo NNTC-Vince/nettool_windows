@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.networktoolkit"
-version = "1.5.5"
+version = "1.5.6"
 
 kotlin {
     jvmToolchain(17)
@@ -36,7 +36,7 @@ compose.desktop {
             )
 
             packageName = "NetworkToolkit"
-            packageVersion = "1.5.5"
+            packageVersion = "1.5.6"
             description = "Windows Network Engineering Toolbox"
             vendor = "NetworkToolkit"
         }
