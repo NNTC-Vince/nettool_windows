@@ -30,6 +30,8 @@ import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.Executors
 
 private val Navy = Color(0xFF102B49)
@@ -37,7 +39,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.6"
+private const val APP_VERSION = "1.5.7"
 private const val DEFAULT_RELEASE_API =
     "https://api.github.com/repos/wongvince/nettool_win1127/releases/latest"
 private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettool_win1127/releases/latest"
@@ -255,7 +257,7 @@ private fun LicensePage(
                     } else {
                         val remaining = (expiryMillis - System.currentTimeMillis() - countdownTick).coerceAtLeast(0L)
                         Text("授权：已激活", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineSmall)
-                        Text("授权剩余：${formatAuthorizationRemaining(remaining)}", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineSmall)
+                        Text("授权剩余：${formatAuthorizationRemaining(remaining, expiryMillis)}", color = Color(0xFF14532D), style = MaterialTheme.typography.headlineSmall)
                         Text("本授权为限时授权，到期后需要重新激活。", color = Color(0xFF276443), style = MaterialTheme.typography.bodyLarge)
                     }
                 } else if (trialStatus?.active == true) {
@@ -1777,8 +1779,30 @@ private fun formatTrialRemaining(millis: Long): String {
     return "${days}天${hours}小时${minutes}分${seconds}秒"
 }
 
-private fun formatAuthorizationRemaining(millis: Long): String {
-    val totalSeconds = millis.coerceAtLeast(0L) / 1000L
+private fun formatAuthorizationRemaining(millis: Long, expiryMillis: Long): String {
+    val remainingMillis = millis.coerceAtLeast(0L)
+    if (remainingMillis <= 0L) return "即将到期"
+
+    val zone = ZoneId.systemDefault()
+    val now = Instant.ofEpochMilli(expiryMillis - remainingMillis).atZone(zone)
+    val expiry = Instant.ofEpochMilli(expiryMillis).atZone(zone)
+
+    // Use calendar-month distance for long-term licenses, rather than showing
+    // only the residual 23:59-style clock. This also handles calendar months
+    // whose lengths differ (28/29/30/31 days).
+    val calendarMonths = (expiry.year - now.year) * 12 +
+        (expiry.monthValue - now.monthValue)
+
+    if (calendarMonths >= 12) {
+        val years = calendarMonths / 12
+        val months = calendarMonths % 12
+        return if (months > 0) "${years}年${months}个月" else "${years}年"
+    }
+    if (calendarMonths > 0) {
+        return "${calendarMonths}个月"
+    }
+
+    val totalSeconds = remainingMillis / 1000L
     val days = totalSeconds / 86_400L
     val hours = (totalSeconds % 86_400L) / 3_600L
     val minutes = (totalSeconds % 3_600L) / 60L
