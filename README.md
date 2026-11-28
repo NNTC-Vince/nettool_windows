@@ -1,4 +1,4 @@
-# NetworkToolkit Windows x64 v1.5.3
+# NetworkToolkit Windows x64 v1.5.5
 
 专业中文网络工程师工具箱，目标平台 Windows 10/11 x64，JDK 17，Kotlin + Compose Desktop。
 
@@ -31,8 +31,8 @@
 4. 构建成功后，打开该次运行记录页面底部的 **Artifacts**，下载：
    - `NetworkToolkit-Windows-Setup`：Windows 安装版 EXE。
    - `NetworkToolkit-Windows-Portable`：Windows x64 便携版 ZIP。
-   - `NetworkToolkit-SHA256SUMS`：文件 SHA-256 校验值。
-5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.3`），工作流会构建并把安装版、便携版和校验文件上传到 GitHub Releases。
+   - 不生成 SHA256SUMS 文件。
+5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.5`），工作流会构建并把安装版、便携版上传到 GitHub Releases。
 
 整个构建过程在 GitHub 的 Windows Runner 中执行。你自己的电脑只需要浏览器，用来上传源码和下载构建产物。
 
@@ -44,9 +44,9 @@
 
 1. 将整个目录上传到 GitHub 仓库根目录。推送到 `main` 会自动触发 Windows x64 构建；也可以打开 Actions 手动运行 `NetworkToolkit Windows x64 Build and Release`。
 2. 构建结果会出现在该次 Actions 运行记录的 Artifacts。
-3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.3`。
-4. 推送 `v*` 标签会自动触发 Windows x64 构建，并将 `NetworkToolkit-Setup.exe`、便携版 ZIP 和 `SHA256SUMS.txt` 上传到 GitHub Releases。
-5. 软件「版本更新」页面会查询 `wongvince/nettoo1` 的最新 Release；进入该页面时自动检查，也可手动检查。用户确认后可下载便携版并校验 SHA-256。
+3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.5`。
+4. 推送 `v*` 标签会自动触发 Windows x64 构建，并将 `NetworkToolkit-Setup.exe` 和便携版 ZIP 上传到 GitHub Releases；手动运行时在 Run workflow 中填写目标 Release 标签。
+5. 软件「版本更新」页面会查询 `wongvince/nettool_win1127` 的最新 Release；进入该页面时自动检查，也可手动检查。用户确认后可直接下载便携版 ZIP。
 
 ## 离线授权
 
@@ -93,7 +93,7 @@ IP 配置方案和许可证保存在用户目录 `.networktoolkit`。卸载软�
 - ARP 扫描只扫描用户明确填写的 IPv4 /24 网段；只在自己拥有或获准管理的网络中使用。
 - UDP 无连接握手，发送成功不能证明远端 UDP 端口开放。
 - MAC 厂商识别当前仅提供 OUI 查询入口，尚未内置完整 IEEE OUI 数据库；需后续加入本地 oui.csv 数据文件。
-- 版本更新页默认查询 `wongvince/nettoo1`；进入页面时自动检查，支持手动检查、下载便携版 ZIP 和 SHA-256 校验。下载后需退出软件并解压覆盖便携版目录；当前不静默更新，也不自动覆盖正在运行的程序。
+- 版本更新页默认查询 `wongvince/nettool_win1127`；进入页面时自动检查，支持手动检查、下载便携版 ZIP 。下载后需退出软件并解压覆盖便携版目录；当前不静默更新，也不自动覆盖正在运行的程序。
 - Windows 安装包需在 Windows runner 上构建。本 ZIP 是完整源码项目，不是已编译 EXE；本执行环境没有 Windows 打包工具链，不能声称已产出并测试 Windows 安装包。
 
 ## 首次拿到项目后的建议顺序
@@ -102,7 +102,7 @@ IP 配置方案和许可证保存在用户目录 `.networktoolkit`。卸载软�
 2. 首次测试建议使用虚拟机或备用电脑；不要直接在正在远程连接的电脑上测试 IP 修改功能。
 3. 激活正式用户前，先生成自己的 Ed25519 密钥对、替换客户端公钥并重新构建。
 4. 在 `src/main/resources/oui.csv` 中追加 `六位十六进制OUI,厂商名称`，重新构建即可更新本地厂商库。
-5. 当前更新地址已配置为 `wongvince/nettoo1`。若迁移仓库，需要同步修改 `DEFAULT_RELEASE_API` 和 `RELEASE_PAGE_URL`。
+5. 当前更新地址已配置为 `wongvince/nettool_win1127`。Release 地址已配置为 `wongvince/nettool_win1127`。
 
 
 ## Windows x64 产物说明
@@ -155,7 +155,7 @@ gradle packageReleaseExe createDistributable
 - 页面显示试用剩余天/时/分/秒倒计时；正式授权显示“授权：已激活 永久”。
 
 
-## v1.5.3 网络适配器与授权页面 UI
+## v1.5.5 深蓝科技风网卡与配置方案 UI
 
 - 网络适配器页面左右各占一半，左侧 IPv4 配置固定显示，右侧方案列表独立滚动。
 - 方案卡片每行两个，卡片名称前提供方形勾选框；点击卡片内容应用方案。

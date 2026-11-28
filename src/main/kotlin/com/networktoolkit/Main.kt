@@ -3,6 +3,9 @@ package com.networktoolkit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,10 +37,10 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.4"
+private const val APP_VERSION = "1.5.5"
 private const val DEFAULT_RELEASE_API =
-    "https://api.github.com/repos/wongvince/nettoo1/releases/latest"
-private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettoo1/releases/latest"
+    "https://api.github.com/repos/wongvince/nettool_win1127/releases/latest"
+private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettool_win1127/releases/latest"
 
 private const val PUBLIC_KEY_B64 =
     "MCowBQYDK2VwAyEABLHkBjACjcxTjOw2P6yQUuTOau4hTVzp6/1NgtH9he4="
@@ -404,7 +407,13 @@ private fun AdapterPage() {
                         OutlinedButton(
                             onClick = { adapterMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth().height(44.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF527DA5)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Light,
+                                containerColor = Color(0xFF102A45)
+                            )
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(selected.ifBlank { "请选择以太网适配器" }, maxLines = 1)
@@ -426,7 +435,12 @@ private fun AdapterPage() {
                         enabled = !loading,
                         modifier = Modifier.height(44.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF527DA5)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Light,
+                            containerColor = Color(0xFF102A45)
+                        )
                     ) {
                         Text(if (loading) "刷新中" else "刷新网卡")
                     }
@@ -512,28 +526,54 @@ private fun AdapterPage() {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 pair.forEachIndexed { columnIndex, profile ->
                                     val index = rowIndex * 2 + columnIndex
+                                    val cardInteraction = remember(profile.name) { MutableInteractionSource() }
+                                    val hovered by cardInteraction.collectIsHoveredAsState()
+                                    val selectedCard = selectedProfileName == profile.name
+                                    val hoverCard = hovered && !selectedCard
+                                    val cardBackground = when {
+                                        selectedCard -> Color(0xFF123F68)
+                                        hoverCard -> Color(0xFFF2F7FC)
+                                        else -> Color(0xFF102A45)
+                                    }
+                                    val cardText = if (hoverCard) Color(0xFF102A45) else Light
                                     Card(
-                                        modifier = Modifier.weight(1f).clickable { applyProfile(profile) },
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FC)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(
+                                                width = if (hovered) 2.dp else if (selectedCard) 2.dp else 1.dp,
+                                                color = when {
+                                                    hovered -> Color.White
+                                                    selectedCard -> Accent
+                                                    else -> Color(0xFF365B7D)
+                                                },
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .hoverable(cardInteraction)
+                                            .clickable { applyProfile(profile) },
+                                        colors = CardDefaults.cardColors(containerColor = cardBackground),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
                                         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                                 Checkbox(
-                                                    checked = selectedProfileName == profile.name,
+                                                    checked = selectedCard,
                                                     onCheckedChange = { checked -> selectedProfileName = if (checked) profile.name else null },
                                                     modifier = Modifier.size(34.dp),
-                                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFF168B55), uncheckedColor = Color(0xFF52718E))
+                                                    colors = CheckboxDefaults.colors(
+                                                        checkedColor = if (hoverCard) Color(0xFF0877D1) else Accent,
+                                                        uncheckedColor = if (hoverCard) Color(0xFF52718E) else Color(0xFF9DB8D2),
+                                                        checkmarkColor = Color.White
+                                                    )
                                                 )
-                                                Text(profile.name, color = Color(0xFF12395F), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+                                                Text(profile.name, color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
                                                 TextButton(onClick = { pendingDeleteIndex = index }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp), modifier = Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)) {
                                                     Text("×", color = Color(0xFFE34D4D), style = MaterialTheme.typography.titleLarge)
                                                 }
                                             }
-                                            Text("IP：${profile.ip}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyLarge)
-                                            Text("子网掩码：${profile.mask}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyLarge)
-                                            Text("网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = Color(0xFF173B5E), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                            Text("点击卡片内容即可应用到当前网卡", color = Color(0xFF1676C5), style = MaterialTheme.typography.bodySmall)
+                                            Text("IP：${profile.ip}", color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.bodyLarge)
+                                            Text("子网掩码：${profile.mask}", color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.bodyLarge)
+                                            Text("网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                            Text("点击卡片内容即可应用到当前网卡", color = if (selectedCard) Color(0xFF83D2FF) else if (hoverCard) Color(0xFF1769A5) else Color(0xFF79BDF2), style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
@@ -1374,8 +1414,7 @@ private data class ReleaseInfo(
     val tag: String,
     val pageUrl: String,
     val notes: String,
-    val portableUrl: String,
-    val checksumUrl: String
+    val portableUrl: String
 )
 
 @Composable
@@ -1402,7 +1441,7 @@ private fun UpdatePage() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InfoCard(
             "GitHub 自动更新",
-            "仓库：wongvince/nettoo1\n启动此页面时自动检查，也可以手动检查。发现新版后由你确认下载；下载完成后退出软件并解压覆盖便携版目录。"
+            "仓库：wongvince/nettool_win1127\n启动此页面时自动检查，也可以手动检查。发现新版后由你确认下载；下载完成后退出软件并解压覆盖便携版目录。"
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { check() }, enabled = !checking && !downloading) {
@@ -1417,15 +1456,15 @@ private fun UpdatePage() {
         release?.let { info ->
             InfoCard("最新版本：${info.tag}", info.notes.ifBlank { "此版本没有填写更新说明。" })
             Button(
-                enabled = !downloading && info.portableUrl.isNotBlank() && info.checksumUrl.isNotBlank(),
+                enabled = !downloading && info.portableUrl.isNotBlank(),
                 onClick = {
                     scope.launch {
                         downloading = true
-                        result = downloadAndVerifyPortable(info)
+                        result = downloadPortableUpdate(info)
                         downloading = false
                     }
                 }
-            ) { Text(if (downloading) "正在下载并校验…" else "下载便携版更新（SHA-256 校验）") }
+            ) { Text(if (downloading) "正在下载…" else "下载便携版更新") }
             if (info.portableUrl.isBlank()) Text("该 Release 没有便携版 ZIP 资产。", color = Color(0xFFFFC56B))
         }
         Text("安装版可在 GitHub Releases 下载；便携版下载后请先退出软件，再将 ZIP 解压覆盖原程序目录。请勿删除用户目录下的 .networktoolkit 数据文件夹。", color = Light)
@@ -1458,7 +1497,7 @@ private suspend fun fetchLatestRelease(api: String): Pair<ReleaseInfo?, String> 
                     ?.groupValues?.get(2).orEmpty()
             }
             val portableName = "NetworkToolkit-Windows-x64-Portable.zip"
-            val info = ReleaseInfo(tag, page, notes, assetUrl(portableName), assetUrl("SHA256SUMS.txt"))
+            val info = ReleaseInfo(tag, page, notes, assetUrl(portableName))
             val latestVersion = tag.removePrefix("v").removePrefix("V")
             val message = if (latestVersion == APP_VERSION) "当前已是最新版本：v$APP_VERSION" else "发现新版本：$tag\n当前版本：v$APP_VERSION\nRelease：$page\n\n请确认后下载更新。"
             info to message
@@ -1469,36 +1508,23 @@ private suspend fun fetchLatestRelease(api: String): Pair<ReleaseInfo?, String> 
         }
     }
 
-private suspend fun downloadAndVerifyPortable(info: ReleaseInfo): String = withContext(Dispatchers.IO) {
+private suspend fun downloadPortableUpdate(info: ReleaseInfo): String = withContext(Dispatchers.IO) {
     try {
         val downloads = File(System.getProperty("user.home"), "Downloads")
         if (!downloads.exists()) downloads.mkdirs()
         val zip = File(downloads, "NetworkToolkit-${info.tag}-Windows-x64-Portable.zip")
-        val checksumFile = File(downloads, "NetworkToolkit-${info.tag}-SHA256SUMS.txt")
-        fun download(url: String, target: File) {
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 60000
-            conn.setRequestProperty("User-Agent", "NetworkToolkit/$APP_VERSION")
-            try {
-                if (conn.responseCode !in 200..299) error("下载失败，HTTP ${conn.responseCode}")
-                conn.inputStream.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-            } finally { conn.disconnect() }
-        }
-        download(info.portableUrl, zip)
-        download(info.checksumUrl, checksumFile)
-        val checksumLine = checksumFile.readLines().firstOrNull { it.contains("NetworkToolkit-Windows-x64-Portable.zip") }
-            ?: error("SHA256SUMS.txt 中没有找到便携版 ZIP 的校验值")
-        val expected = Regex("(?i)^([0-9a-f]{64})").find(checksumLine.trim())?.groupValues?.get(1)
-            ?: error("SHA256SUMS.txt 中的 SHA-256 格式无效")
-        val actual = MessageDigest.getInstance("SHA-256").digest(zip.readBytes())
-            .joinToString("") { "%02x".format(it) }
-        if (!actual.equals(expected, ignoreCase = true)) {
-            zip.delete()
-            error("SHA-256 校验失败，已删除下载文件。请重新检查更新。")
+        val conn = URL(info.portableUrl).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 60000
+        conn.setRequestProperty("User-Agent", "NetworkToolkit/$APP_VERSION")
+        try {
+            if (conn.responseCode !in 200..299) error("下载失败，HTTP ${conn.responseCode}")
+            conn.inputStream.use { input -> zip.outputStream().use { output -> input.copyTo(output) } }
+        } finally {
+            conn.disconnect()
         }
         Desktop.getDesktop().open(downloads)
-        "下载完成，SHA-256 校验通过。\n文件：${zip.absolutePath}\n已打开下载文件夹。请退出软件后解压 ZIP，并覆盖旧版程序目录。用户数据和授权保存在用户目录 .networktoolkit，不要删除该目录。"
+        "下载完成。\n文件：${zip.absolutePath}\n已打开下载文件夹。请退出软件后解压 ZIP，并覆盖旧版程序目录。用户数据和授权保存在用户目录 .networktoolkit，不要删除该目录。"
     } catch (e: Exception) {
         "更新下载失败：${e.message ?: e.javaClass.simpleName}"
     }
