@@ -176,3 +176,13 @@ gradle packageReleaseExe createDistributable
 - 不再把一个月或一年的授权仅显示为 `23小时59分` 一类的时分倒计时。
 - 当剩余时间进入到期月份后，继续显示天、小时、分钟倒计时。
 - 仅修改授权剩余时间的显示格式；Ed25519 验证、公钥、授权 payload、试用机制及网络工具逻辑不变。
+
+
+## v1.5.8 更新说明
+
+- GitHub Actions 改为仅手动运行（workflow_dispatch），上传或覆盖 main 分支文件不会自动构建。
+- 版本检查和下载地址统一指向 `NNTC-Vince/nettool_windows`。
+- 便携版资产识别兼容 `networktoolkit-windows-x64-portable.zip`（小写）及旧名称 `NetworkToolkit-Windows-x64-Portable.zip`。
+- 按每个 Release asset 独立解析名称和 `browser_download_url`，不再依赖 JSON 字段排列顺序。
+- 下载时跟随 GitHub 重定向，失败时显示 HTTP 状态，并检查下载文件大小。
+- 保留安装版与便携版发布，不生成 SHA256SUMS。

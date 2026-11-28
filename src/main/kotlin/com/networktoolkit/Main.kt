@@ -39,10 +39,10 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.7"
+private const val APP_VERSION = "1.5.8"
 private const val DEFAULT_RELEASE_API =
-    "https://api.github.com/repos/wongvince/nettool_win1127/releases/latest"
-private const val RELEASE_PAGE_URL = "https://github.com/wongvince/nettool_win1127/releases/latest"
+    "https://api.github.com/repos/NNTC-Vince/nettool_windows/releases/latest"
+private const val RELEASE_PAGE_URL = "https://github.com/NNTC-Vince/nettool_windows/releases/latest"
 
 private const val PUBLIC_KEY_B64 =
     "MCowBQYDK2VwAyEABLHkBjACjcxTjOw2P6yQUuTOau4hTVzp6/1NgtH9he4="
@@ -1456,7 +1456,7 @@ private fun UpdatePage() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         InfoCard(
             "GitHub 自动更新",
-            "仓库：wongvince/nettool_win1127\n启动此页面时自动检查，也可以手动检查。发现新版后由你确认下载；下载完成后退出软件并解压覆盖便携版目录。"
+            "仓库：NNTC-Vince/nettool_windows\n启动此页面时自动检查，也可以手动检查。发现新版后由你确认下载；下载完成后退出软件并解压覆盖便携版目录。"
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { check() }, enabled = !checking && !downloading) {
@@ -1505,14 +1505,27 @@ private suspend fun fetchLatestRelease(api: String): Pair<ReleaseInfo?, String> 
             val page = field("html_url").ifBlank { RELEASE_PAGE_URL }
             val notes = field("body").take(1800)
             val assetsBlock = Regex("\"assets\"\\s*:\\s*\\[(.*?)]", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1).orEmpty()
-            fun assetUrl(fileName: String): String {
-                val assetPattern = Regex("\\{\\s*\"url\"\\s*:\\s*\"[^\"]+\".*?\"name\"\\s*:\\s*\"([^\"]+)\".*?\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"", RegexOption.DOT_MATCHES_ALL)
-                return assetPattern.findAll(assetsBlock)
-                    .firstOrNull { it.groupValues[1] == fileName }
-                    ?.groupValues?.get(2).orEmpty()
-            }
-            val portableName = "NetworkToolkit-Windows-x64-Portable.zip"
-            val info = ReleaseInfo(tag, page, notes, assetUrl(portableName))
+            fun jsonString(block: String, key: String): String =
+                Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
+                    .find(block)?.groupValues?.get(1)
+                    ?.replace("\\/", "/")?.replace("\\u0026", "&")
+                    ?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
+
+            // Accept both the current lowercase release asset name and the older
+            // title-cased name. Match each asset object independently so JSON
+            // property order does not affect discovery.
+            val portableNames = setOf(
+                "networktoolkit-windows-x64-portable.zip",
+                "NetworkToolkit-Windows-x64-Portable.zip"
+            )
+            val assetObjects = Regex("\\{[^{}]*\"name\"[^{}]*}", RegexOption.DOT_MATCHES_ALL)
+                .findAll(assetsBlock).map { it.value }
+            val portableUrl = assetObjects.firstNotNullOfOrNull { asset ->
+                val name = jsonString(asset, "name")
+                val url = jsonString(asset, "browser_download_url")
+                if (name.lowercase() in portableNames.map { it.lowercase() }.toSet() && url.isNotBlank()) url else null
+            }.orEmpty()
+            val info = ReleaseInfo(tag, page, notes, portableUrl)
             val latestVersion = tag.removePrefix("v").removePrefix("V")
             val message = if (latestVersion == APP_VERSION) "当前已是最新版本：v$APP_VERSION" else "发现新版本：$tag\n当前版本：v$APP_VERSION\nRelease：$page\n\n请确认后下载更新。"
             info to message
@@ -1533,8 +1546,18 @@ private suspend fun downloadPortableUpdate(info: ReleaseInfo): String = withCont
         conn.readTimeout = 60000
         conn.setRequestProperty("User-Agent", "NetworkToolkit/$APP_VERSION")
         try {
-            if (conn.responseCode !in 200..299) error("下载失败，HTTP ${conn.responseCode}")
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("Accept", "application/octet-stream")
+            val status = conn.responseCode
+            if (status !in 200..299) {
+                val detail = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300).orEmpty()
+                error("下载失败，HTTP $status${if (detail.isNotBlank()) "：$detail" else ""}")
+            }
             conn.inputStream.use { input -> zip.outputStream().use { output -> input.copyTo(output) } }
+            if (!zip.exists() || zip.length() < 1000L) {
+                zip.delete()
+                error("下载文件不完整或不是有效的便携版 ZIP，请检查 Release 资产。")
+            }
         } finally {
             conn.disconnect()
         }
