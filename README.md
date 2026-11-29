@@ -186,3 +186,9 @@ gradle packageReleaseExe createDistributable
 - 按每个 Release asset 独立解析名称和 `browser_download_url`，不再依赖 JSON 字段排列顺序。
 - 下载时跟随 GitHub 重定向，失败时显示 HTTP 状态，并检查下载文件大小。
 - 保留安装版与便携版发布，不生成 SHA256SUMS。
+
+
+## v1.5.9 更新
+- 优化 IPv4 方案卡片悬停效果，降低亮度；标题/勾选/删除区域不触发应用，只有配置内容区域点击才应用到当前网卡。
+- TCP 服务端执行结果自动滚动到最新消息。
+- TCP 收到数据不再逐字输出内容，改为显示本次接收 bit/字节数及累计 bit/字节数；保留客户端已连接/断开连接状态。
