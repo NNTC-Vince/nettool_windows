@@ -39,7 +39,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.8"
+private const val APP_VERSION = "1.5.9"
 private const val DEFAULT_RELEASE_API =
     "https://api.github.com/repos/NNTC-Vince/nettool_windows/releases/latest"
 private const val RELEASE_PAGE_URL = "https://github.com/NNTC-Vince/nettool_windows/releases/latest"
@@ -541,54 +541,63 @@ private fun AdapterPage() {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 pair.forEachIndexed { columnIndex, profile ->
                                     val index = rowIndex * 2 + columnIndex
-                                    val cardInteraction = remember(profile.name) { MutableInteractionSource() }
-                                    val hovered by cardInteraction.collectIsHoveredAsState()
+                                    val contentInteraction = remember(profile.name) { MutableInteractionSource() }
+                                    val contentHovered by contentInteraction.collectIsHoveredAsState()
                                     val selectedCard = selectedProfileName == profile.name
-                                    val hoverCard = hovered && !selectedCard
-                                    val cardBackground = when {
+                                    val contentBackground = when {
                                         selectedCard -> Color(0xFF123F68)
-                                        hoverCard -> Color(0xFFF2F7FC)
+                                        contentHovered -> Color(0xFF1B456B)
                                         else -> Color(0xFF102A45)
                                     }
-                                    val cardText = if (hoverCard) Color(0xFF102A45) else Light
+                                    val cardBorder = when {
+                                        selectedCard -> Accent
+                                        contentHovered -> Color(0xFF6AADE0)
+                                        else -> Color(0xFF365B7D)
+                                    }
                                     Card(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .border(
-                                                width = if (hovered) 2.dp else if (selectedCard) 2.dp else 1.dp,
-                                                color = when {
-                                                    hovered -> Color.White
-                                                    selectedCard -> Accent
-                                                    else -> Color(0xFF365B7D)
-                                                },
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                            .hoverable(cardInteraction)
-                                            .clickable { applyProfile(profile) },
-                                        colors = CardDefaults.cardColors(containerColor = cardBackground),
+                                        modifier = Modifier.weight(1f).border(
+                                            width = if (selectedCard || contentHovered) 1.5.dp else 1.dp,
+                                            color = cardBorder,
+                                            shape = RoundedCornerShape(12.dp)
+                                        ),
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF102A45)),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            // Header is deliberately not clickable or hover-highlighted.
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
                                                 Checkbox(
                                                     checked = selectedCard,
                                                     onCheckedChange = { checked -> selectedProfileName = if (checked) profile.name else null },
                                                     modifier = Modifier.size(34.dp),
                                                     colors = CheckboxDefaults.colors(
-                                                        checkedColor = if (hoverCard) Color(0xFF0877D1) else Accent,
-                                                        uncheckedColor = if (hoverCard) Color(0xFF52718E) else Color(0xFF9DB8D2),
+                                                        checkedColor = Accent,
+                                                        uncheckedColor = Color(0xFF9DB8D2),
                                                         checkmarkColor = Color.White
                                                     )
                                                 )
-                                                Text(profile.name, color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+                                                Text(profile.name, color = Light, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
                                                 TextButton(onClick = { pendingDeleteIndex = index }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp), modifier = Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)) {
                                                     Text("×", color = Color(0xFFE34D4D), style = MaterialTheme.typography.titleLarge)
                                                 }
                                             }
-                                            Text("IP：${profile.ip}", color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.bodyLarge)
-                                            Text("子网掩码：${profile.mask}", color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.bodyLarge)
-                                            Text("网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = if (selectedCard) Color.White else cardText, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                            Text("点击卡片内容即可应用到当前网卡", color = if (selectedCard) Color(0xFF83D2FF) else if (hoverCard) Color(0xFF1769A5) else Color(0xFF79BDF2), style = MaterialTheme.typography.bodySmall)
+                                            Divider(color = Color(0xFF365B7D), thickness = 1.dp)
+                                            Column(
+                                                Modifier.fillMaxWidth()
+                                                    .background(contentBackground, RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                                                    .hoverable(contentInteraction)
+                                                    .clickable { applyProfile(profile) }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text("IP：${profile.ip}", color = Light, style = MaterialTheme.typography.bodyLarge)
+                                                Text("子网掩码：${profile.mask}", color = Light, style = MaterialTheme.typography.bodyLarge)
+                                                Text("网关：${profile.gateway.ifBlank { "未设置" }}  DNS：${profile.dns.ifBlank { "未设置" }}", color = Light, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                                Text("点击下方配置内容，应用到当前网卡", color = Color(0xFF79BDF2), style = MaterialTheme.typography.bodySmall)
+                                            }
                                         }
                                     }
                                 }
@@ -1081,10 +1090,16 @@ private fun LocalServerPage() {
     var udpServer by remember { mutableStateOf<DatagramSocket?>(null) }
     var serverJob by remember { mutableStateOf<Job?>(null) }
     val tcpClientStates = remember { mutableStateMapOf<String, String>() }
+    val tcpReceivedBytes = remember { mutableStateMapOf<String, Long>() }
     val udpClientLastSeen = remember { mutableStateMapOf<String, Long>() }
+    val outputScroll = rememberScrollState()
     val clientSockets = remember { mutableSetOf<Socket>() }
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(output) {
+        outputScroll.animateScrollTo(outputScroll.maxValue)
+    }
 
     LaunchedEffect(Unit) {
         while (isActive) {
@@ -1136,6 +1151,7 @@ private fun LocalServerPage() {
                     } else {
                         status = "启动中"
                         tcpClientStates.clear()
+                        tcpReceivedBytes.clear()
                         udpClientLastSeen.clear()
                         serverJob = scope.launch(Dispatchers.IO) {
                             try {
@@ -1154,6 +1170,7 @@ private fun LocalServerPage() {
                                         withContext(Dispatchers.Main) {
                                             clientSockets.add(client)
                                             tcpClientStates[peer] = "已连接"
+                                            tcpReceivedBytes[peer] = 0L
                                             output = (output + "\n$peer [已连接]").takeLast(6000)
                                         }
                                         launch(Dispatchers.IO) {
@@ -1165,9 +1182,10 @@ private fun LocalServerPage() {
                                                         val length = input.read(buffer)
                                                         if (length < 0) break
                                                         if (length > 0) {
-                                                            val received = String(buffer, 0, length, Charsets.UTF_8)
                                                             withContext(Dispatchers.Main) {
-                                                                output = (output + "\n[$peer] $received").takeLast(6000)
+                                                                val totalBytes = (tcpReceivedBytes[peer] ?: 0L) + length
+                                                                tcpReceivedBytes[peer] = totalBytes
+                                                                output = (output + "\n[$peer] 收到数据：${length * 8} bit（$length 字节），累计 ${totalBytes * 8} bit（$totalBytes 字节）").takeLast(6000)
                                                             }
                                                         }
                                                     }
@@ -1242,7 +1260,17 @@ private fun LocalServerPage() {
             }
         }
         Text("TCP：客户端连接后持续显示 IP:端口，断开时更新为 [断开连接]。UDP：收到数据报后记录来源；由于 UDP 无连接，使用 15 秒活动超时显示状态。", color = Light)
-        OutputBox(output)
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("执行结果（自动跟随最新消息）", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp).verticalScroll(outputScroll)
+                        .background(Color(0xFF102A45), RoundedCornerShape(8.dp)).padding(10.dp)
+                ) {
+                    Text(output, color = Light, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
 
