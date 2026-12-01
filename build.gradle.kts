@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.networktoolkit"
-version = "1.5.11"
+version = "1.5.12"
 
 kotlin {
     jvmToolchain(17)
@@ -36,12 +36,15 @@ compose.desktop {
             )
 
             packageName = "NetworkToolkit"
-            packageVersion = "1.5.11"
+            packageVersion = "1.5.12"
             description = "Windows Network Engineering Toolbox"
             vendor = "NetworkToolkit"
 
             // 安装完成后自动在 Windows 桌面创建快捷方式，并加入开始菜单
             windows {
+                // Install for the currently signed-in user so the desktop shortcut
+                // is created on that user's actual Desktop, not another admin profile.
+                perUserInstall = true
                 shortcut = true
                 menu = true
                 menuGroup = "NetworkToolkit"

@@ -1,4 +1,4 @@
-# NetworkToolkit Windows x64 v1.5.11
+# NetworkToolkit Windows x64 v1.5.12
 
 专业中文网络工程师工具箱，目标平台 Windows 10/11 x64，JDK 17，Kotlin + Compose Desktop。
 
@@ -192,8 +192,13 @@ gradle packageReleaseExe createDistributable
 - TCP 收到数据不再逐字输出内容，改为显示本次接收 bit/字节数及累计 bit/字节数；保留客户端已连接/断开连接状态。
 
 
-## v1.5.11 更新说明
+## v1.5.12 更新说明
 
 - Windows 安装版安装完成后自动在桌面创建 NetworkToolkit 快捷方式。
 - 同时在 Windows 开始菜单创建 NetworkToolkit 程序入口。
 - 便携版 ZIP 不受影响。
+
+
+## v1.5.12 更新说明
+- Windows 安装器改为当前用户安装，确保桌面快捷方式写入当前登录用户的桌面。
+- 保留开始菜单快捷方式。
