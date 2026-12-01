@@ -23,7 +23,6 @@ import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.*
 import java.io.File
 import java.net.*
-import java.awt.Desktop
 import java.security.MessageDigest
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
@@ -39,10 +38,7 @@ private val Panel = Color(0xFF173B5E)
 private val Accent = Color(0xFF55A9F5)
 private val Light = Color(0xFFEAF2FA)
 
-private const val APP_VERSION = "1.5.9"
-private const val DEFAULT_RELEASE_API =
-    "https://api.github.com/repos/NNTC-Vince/nettool_windows/releases/latest"
-private const val RELEASE_PAGE_URL = "https://github.com/NNTC-Vince/nettool_windows/releases/latest"
+private const val APP_VERSION = "1.5.10"
 
 private const val PUBLIC_KEY_B64 =
     "MCowBQYDK2VwAyEABLHkBjACjcxTjOw2P6yQUuTOau4hTVzp6/1NgtH9he4="
@@ -99,7 +95,6 @@ private fun ToolkitApp() {
         "路由表",
         "IPv4 子网",
         "MAC 厂商",
-        "版本更新",
         "软件授权"
     )
 
@@ -206,7 +201,6 @@ private fun ToolkitApp() {
                     "路由表" -> OutputPage("读取 Windows 路由表", "route print")
                     "IPv4 子网" -> SubnetPage()
                     "MAC 厂商" -> MacPage()
-                    "版本更新" -> UpdatePage()
                 }
             }
         }
@@ -1446,153 +1440,6 @@ private object MacVendor {
             OUI：${oui.chunked(2).joinToString(":")}
             厂商：$vendor
         """.trimIndent()
-    }
-}
-
-/* =========================
-   版本更新
-   ========================= */
-
-private data class ReleaseInfo(
-    val tag: String,
-    val pageUrl: String,
-    val notes: String,
-    val portableUrl: String
-)
-
-@Composable
-private fun UpdatePage() {
-    var result by remember { mutableStateOf("当前版本：v$APP_VERSION\n点击“检查更新”获取 GitHub Releases 最新版本。") }
-    var release by remember { mutableStateOf<ReleaseInfo?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    fun check() {
-        scope.launch {
-            checking = true
-            release = null
-            val checked = fetchLatestRelease(DEFAULT_RELEASE_API)
-            release = checked.first
-            result = checked.second
-            checking = false
-        }
-    }
-
-    LaunchedEffect(Unit) { check() }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        InfoCard(
-            "GitHub 自动更新",
-            "仓库：NNTC-Vince/nettool_windows\n启动此页面时自动检查，也可以手动检查。发现新版后由你确认下载；下载完成后退出软件并解压覆盖便携版目录。"
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { check() }, enabled = !checking && !downloading) {
-                Text(if (checking) "检查中…" else "检查更新")
-            }
-            OutlinedButton(onClick = {
-                try { Desktop.getDesktop().browse(URI(RELEASE_PAGE_URL)) }
-                catch (_: Exception) { result = "无法打开浏览器，请手动访问：$RELEASE_PAGE_URL" }
-            }) { Text("打开 GitHub Releases") }
-        }
-        OutputBox(result)
-        release?.let { info ->
-            InfoCard("最新版本：${info.tag}", info.notes.ifBlank { "此版本没有填写更新说明。" })
-            Button(
-                enabled = !downloading && info.portableUrl.isNotBlank(),
-                onClick = {
-                    scope.launch {
-                        downloading = true
-                        result = downloadPortableUpdate(info)
-                        downloading = false
-                    }
-                }
-            ) { Text(if (downloading) "正在下载…" else "下载便携版更新") }
-            if (info.portableUrl.isBlank()) Text("该 Release 没有便携版 ZIP 资产。", color = Color(0xFFFFC56B))
-        }
-        Text("安装版可在 GitHub Releases 下载；便携版下载后请先退出软件，再将 ZIP 解压覆盖原程序目录。请勿删除用户目录下的 .networktoolkit 数据文件夹。", color = Light)
-    }
-}
-
-private suspend fun fetchLatestRelease(api: String): Pair<ReleaseInfo?, String> =
-    withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = URL(api).openConnection() as HttpURLConnection
-            connection.connectTimeout = 10000
-            connection.readTimeout = 15000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "NetworkToolkit/$APP_VERSION")
-            val status = connection.responseCode
-            if (status !in 200..299) return@withContext null to "检查失败：GitHub API 返回 HTTP $status。请确认仓库公开且已发布 Release。"
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            fun field(name: String): String = Regex("\"$name\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
-                .find(body)?.groupValues?.get(1)?.replace("\\n", "\n")?.replace("\\r", "")?.replace("\\\"", "\"") ?: ""
-            val tag = field("tag_name")
-            if (tag.isBlank()) return@withContext null to "无法读取最新版本号。请先在 GitHub 创建正式 Release。"
-            val page = field("html_url").ifBlank { RELEASE_PAGE_URL }
-            val notes = field("body").take(1800)
-            val assetsBlock = Regex("\"assets\"\\s*:\\s*\\[(.*?)]", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1).orEmpty()
-            fun jsonString(block: String, key: String): String =
-                Regex("\"" + Regex.escape(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
-                    .find(block)?.groupValues?.get(1)
-                    ?.replace("\\/", "/")?.replace("\\u0026", "&")
-                    ?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
-
-            // Accept both the current lowercase release asset name and the older
-            // title-cased name. Match each asset object independently so JSON
-            // property order does not affect discovery.
-            val portableNames = setOf(
-                "networktoolkit-windows-x64-portable.zip",
-                "NetworkToolkit-Windows-x64-Portable.zip"
-            )
-            val assetObjects = Regex("\\{[^{}]*\"name\"[^{}]*}", RegexOption.DOT_MATCHES_ALL)
-                .findAll(assetsBlock).map { it.value }
-            val portableUrl = assetObjects.firstNotNullOfOrNull { asset ->
-                val name = jsonString(asset, "name")
-                val url = jsonString(asset, "browser_download_url")
-                if (name.lowercase() in portableNames.map { it.lowercase() }.toSet() && url.isNotBlank()) url else null
-            }.orEmpty()
-            val info = ReleaseInfo(tag, page, notes, portableUrl)
-            val latestVersion = tag.removePrefix("v").removePrefix("V")
-            val message = if (latestVersion == APP_VERSION) "当前已是最新版本：v$APP_VERSION" else "发现新版本：$tag\n当前版本：v$APP_VERSION\nRelease：$page\n\n请确认后下载更新。"
-            info to message
-        } catch (e: Exception) {
-            null to "检查更新失败：${e.message ?: e.javaClass.simpleName}\n请检查网络连接，或稍后重试。"
-        } finally {
-            connection?.disconnect()
-        }
-    }
-
-private suspend fun downloadPortableUpdate(info: ReleaseInfo): String = withContext(Dispatchers.IO) {
-    try {
-        val downloads = File(System.getProperty("user.home"), "Downloads")
-        if (!downloads.exists()) downloads.mkdirs()
-        val zip = File(downloads, "NetworkToolkit-${info.tag}-Windows-x64-Portable.zip")
-        val conn = URL(info.portableUrl).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 60000
-        conn.setRequestProperty("User-Agent", "NetworkToolkit/$APP_VERSION")
-        try {
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("Accept", "application/octet-stream")
-            val status = conn.responseCode
-            if (status !in 200..299) {
-                val detail = conn.errorStream?.bufferedReader()?.use { it.readText() }?.take(300).orEmpty()
-                error("下载失败，HTTP $status${if (detail.isNotBlank()) "：$detail" else ""}")
-            }
-            conn.inputStream.use { input -> zip.outputStream().use { output -> input.copyTo(output) } }
-            if (!zip.exists() || zip.length() < 1000L) {
-                zip.delete()
-                error("下载文件不完整或不是有效的便携版 ZIP，请检查 Release 资产。")
-            }
-        } finally {
-            conn.disconnect()
-        }
-        Desktop.getDesktop().open(downloads)
-        "下载完成。\n文件：${zip.absolutePath}\n已打开下载文件夹。请退出软件后解压 ZIP，并覆盖旧版程序目录。用户数据和授权保存在用户目录 .networktoolkit，不要删除该目录。"
-    } catch (e: Exception) {
-        "更新下载失败：${e.message ?: e.javaClass.simpleName}"
     }
 }
 

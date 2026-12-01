@@ -1,4 +1,4 @@
-# NetworkToolkit Windows x64 v1.5.6
+# NetworkToolkit Windows x64 v1.5.10
 
 专业中文网络工程师工具箱，目标平台 Windows 10/11 x64，JDK 17，Kotlin + Compose Desktop。
 
@@ -10,7 +10,7 @@
 - TCP/UDP 服务端：TCP 客户端连接/断开状态及来源 IP:端口显示；UDP 来源活动状态显示
 - Windows 路由表、IPv4 固定长度子网划分计算
 - MAC OUI 厂商查询（内置常见 OUI 示例数据，可通过 `src/main/resources/oui.csv` 扩充 IEEE 数据）
-- GitHub Releases 更新检查、便携版下载及 SHA-256 完整性校验；创建 v* 标签后由 GitHub Actions 自动构建并发布 Release
+- 通过 GitHub Actions 手动构建 Windows x64 安装版和便携版，并发布到 GitHub Releases
 - Ed25519 离线设备绑定授权验证
 
 ## 界面与网络测试交互
@@ -32,7 +32,7 @@
    - `NetworkToolkit-Windows-Setup`：Windows 安装版 EXE。
    - `NetworkToolkit-Windows-Portable`：Windows x64 便携版 ZIP。
    - 不生成 SHA256SUMS 文件。
-5. 发布正式版本时，推送 `v*` 标签（例如 `v1.5.6`），工作流会构建并把安装版、便携版上传到 GitHub Releases。
+5. 发布正式版本时，在 Actions 手动运行工作流并填写 Release 标签；上传安装版和便携版到 GitHub Releases。
 
 整个构建过程在 GitHub 的 Windows Runner 中执行。你自己的电脑只需要浏览器，用来上传源码和下载构建产物。
 
@@ -42,11 +42,10 @@
 
 ## GitHub Actions 自动构建
 
-1. 将整个目录上传到 GitHub 仓库根目录。推送到 `main` 会自动触发 Windows x64 构建；也可以打开 Actions 手动运行 `NetworkToolkit Windows x64 Build and Release`。
+1. 将整个目录上传到 GitHub 仓库根目录。上传或推送代码不会自动触发构建；需要打开 Actions 手动运行 `NetworkToolkit Windows x64 Build and Release`。
 2. 构建结果会出现在该次 Actions 运行记录的 Artifacts。
-3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后推送对应标签，例如 `v1.5.6`。
+3. 正式发布：将源码版本号（`Main.kt` 的 `APP_VERSION`、`build.gradle.kts` 的 `version` 和 `packageVersion`）统一更新，然后在手动运行工作流时填写对应标签。
 4. 推送 `v*` 标签会自动触发 Windows x64 构建，并将 `NetworkToolkit-Setup.exe` 和便携版 ZIP 上传到 GitHub Releases；手动运行时在 Run workflow 中填写目标 Release 标签。
-5. 软件「版本更新」页面会查询 `wongvince/nettool_win1127` 的最新 Release；进入该页面时自动检查，也可手动检查。用户确认后可直接下载便携版 ZIP。
 
 ## 离线授权
 
@@ -93,7 +92,6 @@ IP 配置方案和许可证保存在用户目录 `.networktoolkit`。卸载软�
 - ARP 扫描只扫描用户明确填写的 IPv4 /24 网段；只在自己拥有或获准管理的网络中使用。
 - UDP 无连接握手，发送成功不能证明远端 UDP 端口开放。
 - MAC 厂商识别当前仅提供 OUI 查询入口，尚未内置完整 IEEE OUI 数据库；需后续加入本地 oui.csv 数据文件。
-- 版本更新页默认查询 `wongvince/nettool_win1127`；进入页面时自动检查，支持手动检查、下载便携版 ZIP 。下载后需退出软件并解压覆盖便携版目录；当前不静默更新，也不自动覆盖正在运行的程序。
 - Windows 安装包需在 Windows runner 上构建。本 ZIP 是完整源码项目，不是已编译 EXE；本执行环境没有 Windows 打包工具链，不能声称已产出并测试 Windows 安装包。
 
 ## 首次拿到项目后的建议顺序
@@ -102,7 +100,7 @@ IP 配置方案和许可证保存在用户目录 `.networktoolkit`。卸载软�
 2. 首次测试建议使用虚拟机或备用电脑；不要直接在正在远程连接的电脑上测试 IP 修改功能。
 3. 激活正式用户前，先生成自己的 Ed25519 密钥对、替换客户端公钥并重新构建。
 4. 在 `src/main/resources/oui.csv` 中追加 `六位十六进制OUI,厂商名称`，重新构建即可更新本地厂商库。
-5. 当前更新地址已配置为 `wongvince/nettool_win1127`。Release 地址已配置为 `wongvince/nettool_win1127`。
+5. 软件不包含内置版本更新入口；请通过 GitHub 仓库 Releases 页面手动获取发布版本。
 
 
 ## Windows x64 产物说明
@@ -112,7 +110,7 @@ GitHub Actions 工作流会生成并上传两个独立 Artifact：
 - `NetworkToolkit-Windows-Setup`：下载后文件名为 `NetworkToolkit-Setup.exe`。
 - `NetworkToolkit-Windows-Portable`：下载后解压 ZIP，运行其中的 `NetworkToolkit.exe`（无需安装）。
 
-安装版和便携版均由 Compose Desktop 的 `jpackage` 打包流程生成；便携版会在 app image 中检查 `runtime` 目录，确保包含随应用分发的 Java Runtime。推送 `v*` 标签时工作流会自动创建 GitHub Release 并上传三个发布资产；手动运行工作流则只生成 Actions Artifacts。
+安装版和便携版均由 Compose Desktop 的 `jpackage` 打包流程生成；便携版会在 app image 中检查 `runtime` 目录，确保包含随应用分发的 Java Runtime。手动运行工作流并填写 Release 标签时，会创建或更新 GitHub Release 并上传两个发布资产。
 
 
 
